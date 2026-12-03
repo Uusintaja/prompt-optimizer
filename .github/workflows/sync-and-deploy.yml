@@ -46,18 +46,20 @@ jobs:
             git push origin develop
           fi
 
-      - name: Setup Node.js & pnpm
+      - name: Install pnpm
+        if: steps.sync.outputs.changed == 'true' || github.event_name == 'workflow_dispatch'
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
         if: steps.sync.outputs.changed == 'true' || github.event_name == 'workflow_dispatch'
         uses: actions/setup-node@v4
         with:
           node-version: '24'
           cache: 'pnpm'
 
-      - name: Enable Corepack & Install Dependencies
+      - name: Install Dependencies
         if: steps.sync.outputs.changed == 'true' || github.event_name == 'workflow_dispatch'
-        run: |
-          corepack enable
-          pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
       - name: Build Web Packages
         if: steps.sync.outputs.changed == 'true' || github.event_name == 'workflow_dispatch'
