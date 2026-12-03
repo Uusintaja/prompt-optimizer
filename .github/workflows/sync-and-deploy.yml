@@ -1,0 +1,83 @@
+name: Sync Upstream & Deploy to GitHub Pages
+
+on:
+  schedule:
+    - cron: '0 4 * * *' # Daily at 04:00 UTC
+  workflow_dispatch:    # Allow manual trigger
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  sync-build-deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Fork
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: develop
+
+      - name: Sync with Upstream (develop)
+        id: sync
+        run: |
+          BEFORE_SHA=$(git rev-parse HEAD)
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/linshenkx/prompt-optimizer.git || true
+          git fetch upstream develop
+          git merge upstream/develop --no-edit
+
+          AFTER_SHA=$(git rev-parse HEAD)
+          if [ "$BEFORE_SHA" = "$AFTER_SHA" ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "No upstream changes detected. Skipping push and build."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            git push origin develop
+          fi
+
+      - name: Setup Node.js & pnpm
+        if: steps.sync.outputs.changed == 'true' || github.event_name == 'workflow_dispatch'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'pnpm'
+
+      - name: Enable Corepack & Install Dependencies
+        if: steps.sync.outputs.changed == 'true' || github.event_name == 'workflow_dispatch'
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+
+      - name: Build Web Packages
+        if: steps.sync.outputs.changed == 'true' || github.event_name == 'workflow_dispatch'
+        run: |
+          pnpm -F @prompt-optimizer/core build
+          pnpm -F @prompt-optimizer/ui build
+          # Remove "-- --base=/${{ github.event.repository.name }}/" if using a custom root domain
+          pnpm -F @prompt-optimizer/web build -- --base=/${{ github.event.repository.name }}/
+
+      - name: Setup Pages
+        if: steps.sync.outputs.changed == 'true' || github.event_name == 'workflow_dispatch'
+        uses: actions/configure-pages@v5
+
+      - name: Upload Artifact
+        if: steps.sync.outputs.changed == 'true' || github.event_name == 'workflow_dispatch'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: packages/web/dist
+
+      - name: Deploy to GitHub Pages
+        if: steps.sync.outputs.changed == 'true' || github.event_name == 'workflow_dispatch'
+        id: deployment
+        uses: actions/deploy-pages@v4
