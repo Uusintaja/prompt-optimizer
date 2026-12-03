@@ -66,8 +66,7 @@ jobs:
         run: |
           pnpm -F @prompt-optimizer/core build
           pnpm -F @prompt-optimizer/ui build
-          # Remove "-- --base=/${{ github.event.repository.name }}/" if using a custom root domain
-          pnpm -F @prompt-optimizer/web build -- --base=/${{ github.event.repository.name }}/
+          pnpm --dir packages/web exec vite build --base=/prompt-optimizer/
 
       - name: Setup Pages
         if: steps.sync.outputs.changed == 'true' || github.event_name == 'workflow_dispatch'
